@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { siteSchema, type SiteConfig } from "../src/adapters/config.js";
+import { builtinSites } from "../src/adapters/sites.js";
 import { BrowserSource } from "../src/infrastructure/browser/source.js";
 import { Store } from "../src/infrastructure/storage/store.js";
 import { config, signal } from "./helpers.js";
@@ -58,7 +59,14 @@ async function cli(
 beforeAll(async () => {
   const fixtures = new Map(
     await Promise.all(
-      ["catalog", "catalog-page2", "chapter", "chapter-page2"].map(
+      [
+        "catalog",
+        "catalog-page2",
+        "chapter",
+        "chapter-page2",
+        "xuanhuange-catalog",
+        "xuanhuange-chapter",
+      ].map(
         async (name) =>
           [
             name,
@@ -80,6 +88,10 @@ beforeAll(async () => {
           url.searchParams.has("page") ? "catalog-page2" : "catalog",
         ),
       );
+    else if (url.pathname === "/xuanhuange/")
+      response.end(fixtures.get("xuanhuange-catalog"));
+    else if (url.pathname === "/xuanhuange/1.html")
+      response.end(fixtures.get("xuanhuange-chapter"));
     else if (url.pathname === "/chapter/1")
       response.end(
         fixtures.get(
@@ -146,6 +158,65 @@ afterAll(async () => {
 });
 
 describe("真实 Chromium 与本地页面", () => {
+  it("玄幻阁规则按目录顺序保留公告、忽略空链接并清除正文推荐，不串入下一章", async () => {
+    const config = builtinSites.find((site) => site.name === "xuanhuange")!;
+    const source = await BrowserSource.create(config, signal());
+    try {
+      const catalog = await source.discover(`${base}/xuanhuange/`, signal());
+      expect(catalog.title).toBe("站点规则测试");
+      expect(catalog.chapters.map(({ title }) => title)).toEqual([
+        "第1章 测试",
+        "更新说明",
+        "第2章 测试",
+      ]);
+      expect(catalog.chapters.map(({ url }) => url)).toEqual([
+        `${base}/xuanhuange/1.html`,
+        `${base}/xuanhuange/notice.html`,
+        `${base}/xuanhuange/2.html`,
+      ]);
+      const content = await source.readChapter(
+        catalog.chapters[0]!.url,
+        signal(),
+      );
+      expect(content).toMatch(
+        /^第一段测试正文。\n\n第二段测试正文，保留正文引用。$/,
+      );
+      expect(requests.get("/xuanhuange/2.html")).toBeUndefined();
+    } finally {
+      await source.close();
+    }
+  });
+
+  it("CLI 从 catalogUrls 读取默认目录，不把站点域名当作书籍采集", async () => {
+    const configPath = join(dir, "site.json");
+    const defaults = {
+      ...site,
+      baseUrls: [base],
+      catalogUrls: [`${base}/catalog`],
+    };
+    await writeFile(configPath, JSON.stringify(defaults));
+    const result = await cli("--config", configPath, "crawl", "--site", "test");
+    expect(result.code, result.stderr).toBe(0);
+    expect(requests.get("/catalog")).toBe(2);
+    expect(requests.get("/")).toBeUndefined();
+
+    requests.clear();
+    await writeFile(
+      configPath,
+      JSON.stringify({ ...defaults, catalogUrls: [] }),
+    );
+    const missing = await cli(
+      "--config",
+      configPath,
+      "crawl",
+      "--site",
+      "test",
+    );
+    expect(missing.code).toBe(1);
+    expect(missing.stderr).toContain("catalogUrls");
+    expect(requests.size).toBe(0);
+  });
+
   it("HTTP 模式保留重定向后的相对链接、分页和正文，且不执行脚本或加载资源", async () => {
     const source = await BrowserSource.create(
       { ...site, transport: "http" },

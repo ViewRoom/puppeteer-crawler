@@ -13,7 +13,7 @@ export function NewTask() {
     sites.find((site) => site.name === taskDraft?.site) || sites[0];
   const [site, setSite] = useState(initial?.name || "");
   const [url, setUrl] = useState(
-    taskDraft?.url || initial?.config.baseUrls[0] || "",
+    taskDraft?.url || initial?.config.catalogUrls[0] || "",
   );
   const [force, setForce] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -54,7 +54,7 @@ export function NewTask() {
               setSite(event.target.value);
               setUrl(
                 sites.find((item) => item.name === event.target.value)?.config
-                  .baseUrls[0] || "",
+                  .catalogUrls[0] || "",
               );
             }}
           >

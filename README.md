@@ -124,15 +124,27 @@ npm start -- --config ./examples/bingfengxs.json crawl --site bingfengxs
 
 该配置使用 `transport: "http"`，直接获取静态 HTML，再由 Chromium 解析，不执行网页脚本或加载嵌入资源。适用于正文已经包含在 HTML 中的页面，可以避免浏览器自动升级 HTTP 地址导致的访问问题；依赖 JavaScript 渲染的站点继续使用默认的 `browser` 模式。HTTP 模式仍需安装浏览器用于 DOM 解析，HTTPS 请求仍校验证书。
 
+玄幻阁内置站点名为 `xuanhuange`，配置示例见 [examples/xuanhuange.json](examples/xuanhuange.json)：
+
+```bash
+npm start -- crawl --site xuanhuange --url 'http://www.xuanhuange.info/files/article/html/81/81054/'
+```
+
+`baseUrls` 保存站点域名，`catalogUrls` 保存默认书籍目录；未配置默认目录时，需要通过 `--url` 或管理台填写目录地址。旧配置中放在 `baseUrls` 的书籍目录在读取时自动转为 `catalogUrls`，站点地址提取为域名；显式配置的 `catalogUrls`（包括空数组）优先。站点首页不会作为默认书籍目录采集。
+
+玄幻阁使用静态 HTTP 模式，目录保留公告等非编号条目、忽略空链接，正文清除推荐书籍链接与“随机推荐：”标记。当前目录和正文无需分页，不把“下一章”作为“下一页”。
+
 | 字段                       | 含义                                   | 默认值                                   |
 | -------------------------- | -------------------------------------- | ---------------------------------------- |
 | `name`                     | 站点唯一名称                           | 必填                                     |
 | `transport`                | `browser` 浏览器导航或 `http` 静态获取 | `browser`                                |
-| `baseUrls`                 | 默认书籍目录地址                       | `[]`，可用 `--url` 指定                  |
+| `baseUrls`                 | 站点域名列表                           | `[]`                                     |
+| `catalogUrls`              | 默认书籍目录地址                       | `[]`，兼容旧 `baseUrls` 中的目录         |
 | `selectors.novelTitle`     | 书名选择器                             | 使用 URL 的 `novels_name` 参数或页面标题 |
 | `selectors.chapterList`    | 目录中的章节链接                       | 必填                                     |
 | `selectors.chapterContent` | 正文容器                               | 必填                                     |
 | `selectors.remove`         | 在正文容器内移除的广告等元素           | `[]`                                     |
+| `selectors.removeText`     | 移除正文中的指定文本，按字面量全部替换 | 不移除文本                               |
 | `pagination.catalog`       | 目录下一页规则                         | 不翻页                                   |
 | `pagination.content`       | 单章正文下一页规则                     | 不翻页                                   |
 | `pagination.*.selector`    | 下一页链接 CSS 选择器                  | 配置翻页时必填                           |
@@ -148,7 +160,7 @@ npm start -- --config ./examples/bingfengxs.json crawl --site bingfengxs
 
 对临时错误、HTTP 408/429 和 5xx 执行退避重试；其他 HTTP 4xx、循环分页、分页超限不会自动重试。目录按页重试；正文以整章为单位重试，只有所有分页成功后才写入该章。
 
-内置 `bingfengxs` 已验证目录和前三章（站点结构后续仍可能变化）；另外三个站点沿用旧项目的地址与选择器，**未验证这些外部站点当前可用性**，可能需要更新配置。当前适配器支持链接分页，不包含点击事件分页、登录或验证码处理。
+内置 `bingfengxs` 已验证目录和前三章，`xuanhuange` 已验证目录与抽样正文（站点结构后续仍可能变化）；另外三个站点沿用旧项目的地址与选择器，**未验证这些外部站点当前可用性**，可能需要更新配置。当前适配器支持链接分页，不包含点击事件分页、登录或验证码处理。
 
 ## 数据与导出
 

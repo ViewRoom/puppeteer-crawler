@@ -1,6 +1,7 @@
 {
   "name": "example",
-  "baseUrls": ["https://example.com/book/"],
+  "baseUrls": ["https://example.com/"],
+  "catalogUrls": ["https://example.com/book/"],
   "selectors": {
     "novelTitle": "h1",
     "chapterList": ".chapter-list a",

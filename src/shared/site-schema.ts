@@ -17,12 +17,14 @@ export const siteSchema = z
     name: z.string().regex(/^[a-zA-Z0-9_-]+$/),
     transport: z.enum(["browser", "http"]).default("browser"),
     baseUrls: z.array(httpUrl).default([]),
+    catalogUrls: z.array(httpUrl).optional(),
     selectors: z
       .object({
         novelTitle: z.string().min(1).optional(),
         chapterList: z.string().min(1),
         chapterContent: z.string().min(1),
         remove: z.array(z.string().min(1)).default([]),
+        removeText: z.array(z.string().min(1)).optional(),
       })
       .strict(),
     pagination: z
@@ -43,6 +45,19 @@ export const siteSchema = z
       .prefault({}),
     concurrency: z.number().int().positive().max(20).default(2),
   })
-  .strict();
+  .strict()
+  .transform((site) => ({
+    ...site,
+    baseUrls: [
+      ...new Set(site.baseUrls.map((value) => `${new URL(value).origin}/`)),
+    ],
+    // Older configurations stored default catalogs in baseUrls.
+    catalogUrls:
+      site.catalogUrls ??
+      site.baseUrls.filter((value) => {
+        const url = new URL(value);
+        return url.pathname !== "/" || Boolean(url.search);
+      }),
+  }));
 
 export type SiteConfig = z.infer<typeof siteSchema>;

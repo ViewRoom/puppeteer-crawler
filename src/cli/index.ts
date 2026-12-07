@@ -129,7 +129,8 @@ program
       sites.map((site) => ({
         name: site.name,
         concurrency: site.concurrency,
-        urls: site.baseUrls.join("\n"),
+        baseUrls: site.baseUrls.join("\n"),
+        catalogUrls: site.catalogUrls.join("\n"),
       })),
     );
   });
@@ -170,13 +171,13 @@ program
       );
       const jobs: { config: SiteConfig; url: string }[] = selected.flatMap(
         (config) =>
-          (options.url ? [options.url] : config.baseUrls).map((url) => ({
+          (options.url ? [options.url] : config.catalogUrls).map((url) => ({
             config,
             url: canonicalUrl(url),
           })),
       );
       if (!jobs.length)
-        throw new Error("站点未配置 baseUrls，请使用 --url 指定目录地址");
+        throw new Error("站点未配置 catalogUrls，请使用 --url 指定目录地址");
       await collecting(async (service, _store, signal) => {
         for (const job of jobs) {
           if (signal.aborted) break;

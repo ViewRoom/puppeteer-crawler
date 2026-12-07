@@ -1,7 +1,8 @@
 {
   "name": "bingfengxs",
   "transport": "http",
-  "baseUrls": ["http://www.bingfengxs.com/198/198226/"],
+  "baseUrls": ["http://www.bingfengxs.com/"],
+  "catalogUrls": ["http://www.bingfengxs.com/198/198226/"],
   "selectors": {
     "novelTitle": ".ml_title h1",
     "chapterList": ".ml_main dd a",

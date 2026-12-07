@@ -42,6 +42,7 @@ export function Sites() {
     setEditing({
       name: "",
       baseUrls: [],
+      catalogUrls: [],
       transport: "browser",
       pagination: {},
       selectors: {
@@ -125,7 +126,7 @@ function SiteEditor({
   const [config, setConfig] = useState(initial);
   const [advanced, setAdvanced] = useState(false);
   const [json, setJson] = useState(JSON.stringify(initial, null, 2));
-  const [url, setUrl] = useState(initial.baseUrls[0] || "");
+  const [url, setUrl] = useState(initial.catalogUrls[0] || "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [preview, setPreview] = useState<PreviewResult | null>(null);
@@ -252,7 +253,7 @@ function SiteEditor({
               </label>
             </div>
             <label>
-              默认目录地址
+              站点地址
               <input
                 type="url"
                 value={config.baseUrls[0] || ""}
@@ -261,6 +262,22 @@ function SiteEditor({
                     ...config,
                     baseUrls: event.target.value
                       ? [event.target.value, ...config.baseUrls.slice(1)]
+                      : [],
+                  })
+                }
+                placeholder="https://example.com/"
+              />
+            </label>
+            <label>
+              默认目录地址
+              <input
+                type="url"
+                value={config.catalogUrls[0] || ""}
+                onChange={(event) =>
+                  setConfig({
+                    ...config,
+                    catalogUrls: event.target.value
+                      ? [event.target.value, ...config.catalogUrls.slice(1)]
                       : [],
                   })
                 }

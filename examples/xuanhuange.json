@@ -1,0 +1,25 @@
+{
+  "name": "xuanhuange",
+  "transport": "http",
+  "baseUrls": ["http://www.xuanhuange.info/"],
+  "catalogUrls": ["http://www.xuanhuange.info/files/article/html/81/81054/"],
+  "selectors": {
+    "novelTitle": "#bookinfo .booktitle h1",
+    "chapterList": "#readerlist > ul > li > a",
+    "chapterContent": "#content",
+    "remove": [
+      "a[href^=\"/files/article/html/\"][href$=\"/\"]",
+      "script",
+      "style",
+      "ins"
+    ],
+    "removeText": ["随机推荐："]
+  },
+  "request": {
+    "timeoutMs": 30000,
+    "retries": 3,
+    "retryDelayMs": 1000,
+    "intervalMs": 1000
+  },
+  "concurrency": 2
+}

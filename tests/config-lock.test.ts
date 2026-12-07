@@ -3,7 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, expect, it } from "vitest";
-import { canonicalUrl, loadSites, siteSchema } from "../src/adapters/config.js";
+import {
+  canonicalUrl,
+  loadCustomSites,
+  loadSites,
+  siteSchema,
+} from "../src/adapters/config.js";
+import { builtinSites } from "../src/adapters/sites.js";
 import { acquireRunLock } from "../src/infrastructure/storage/lock.js";
 import { config } from "./helpers.js";
 
@@ -39,10 +45,55 @@ it("自定义 JSON 同名覆盖内置站点，无需修改源码", async () => {
   const path = join(directory(), "sites.json");
   writeFileSync(path, JSON.stringify({ ...config, name: "deqixs" }));
   const sites = await loadSites(path);
-  expect(sites).toHaveLength(4);
+  expect(sites).toHaveLength(builtinSites.length);
   expect(
     sites.find((site) => site.name === "deqixs")?.selectors.chapterContent,
   ).toBe("#content");
+});
+
+it("站点域名与默认目录分离，兼容旧目录配置且不会用首页补充空目录", () => {
+  const { catalogUrls: _catalogUrls, ...legacy } = config;
+  const migrated = siteSchema.parse({
+    ...legacy,
+    baseUrls: [
+      "http://example.test/book/1/",
+      "http://example.test/book/2/",
+      "https://other.test/chapter?url=book",
+    ],
+  });
+  expect(migrated.baseUrls).toEqual([
+    "http://example.test/",
+    "https://other.test/",
+  ]);
+  expect(migrated.catalogUrls).toEqual([
+    "http://example.test/book/1/",
+    "http://example.test/book/2/",
+    "https://other.test/chapter?url=book",
+  ]);
+  expect(siteSchema.parse(migrated)).toEqual(migrated);
+  expect(
+    siteSchema.parse({ ...legacy, baseUrls: ["http://example.test/"] })
+      .catalogUrls,
+  ).toEqual([]);
+  expect(
+    siteSchema.parse({ ...migrated, catalogUrls: [] }).catalogUrls,
+  ).toEqual([]);
+  expect(() =>
+    siteSchema.parse({ ...config, catalogUrls: ["file:///tmp/book"] }),
+  ).toThrow();
+});
+
+it("玄幻阁示例与内置规则一致，拒绝空的正文清理文本", async () => {
+  const sites = await loadCustomSites("examples/xuanhuange.json");
+  expect(sites).toEqual([
+    builtinSites.find((site) => site.name === "xuanhuange"),
+  ]);
+  expect(() =>
+    siteSchema.parse({
+      ...config,
+      selectors: { ...config.selectors, removeText: [""] },
+    }),
+  ).toThrow();
 });
 
 it("采集进程互斥且能恢复死进程留下的锁", () => {

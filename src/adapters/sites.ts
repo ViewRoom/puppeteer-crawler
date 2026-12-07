@@ -4,7 +4,8 @@ export const builtinSites = [
   {
     name: "bingfengxs",
     transport: "http",
-    baseUrls: ["http://www.bingfengxs.com/198/198226/"],
+    baseUrls: ["http://www.bingfengxs.com/"],
+    catalogUrls: ["http://www.bingfengxs.com/198/198226/"],
     selectors: {
       novelTitle: ".ml_title h1",
       chapterList: ".ml_main dd a",
@@ -20,8 +21,34 @@ export const builtinSites = [
     concurrency: 2,
   },
   {
+    name: "xuanhuange",
+    transport: "http",
+    baseUrls: ["http://www.xuanhuange.info/"],
+    catalogUrls: ["http://www.xuanhuange.info/files/article/html/81/81054/"],
+    selectors: {
+      novelTitle: "#bookinfo .booktitle h1",
+      chapterList: "#readerlist > ul > li > a",
+      chapterContent: "#content",
+      remove: [
+        'a[href^="/files/article/html/"][href$="/"]',
+        "script",
+        "style",
+        "ins",
+      ],
+      removeText: ["随机推荐："],
+    },
+    request: {
+      timeoutMs: 30000,
+      retries: 3,
+      retryDelayMs: 1000,
+      intervalMs: 1000,
+    },
+    concurrency: 2,
+  },
+  {
     name: "deqixs",
-    baseUrls: ["https://www.deqixs.com/xiaoshuo/250/"],
+    baseUrls: ["https://www.deqixs.com/"],
+    catalogUrls: ["https://www.deqixs.com/xiaoshuo/250/"],
     selectors: {
       novelTitle: "h1 > a",
       chapterList: "#list > ul > li > a",
@@ -40,7 +67,8 @@ export const builtinSites = [
   },
   {
     name: "xuanyge",
-    baseUrls: ["http://www.xuanyge.org/files/article/html/187/187765/"],
+    baseUrls: ["http://www.xuanyge.org/"],
+    catalogUrls: ["http://www.xuanyge.org/files/article/html/187/187765/"],
     selectors: {
       novelTitle: "#bookinfo > div.bookright > div.booktitle > h1",
       chapterList: ".all-chapter .listmain dl dd a",
@@ -49,7 +77,8 @@ export const builtinSites = [
   },
   {
     name: "owlook",
-    baseUrls: [
+    baseUrls: ["https://www.owlook.com.cn/"],
+    catalogUrls: [
       "https://www.owlook.com.cn/chapter?url=https://www.bi05.cc/html/71065/&novels_name=%E9%97%AE%E9%81%93%E7%BA%A2%E5%B0%98",
     ],
     selectors: {

@@ -274,7 +274,10 @@ export class BrowserSource implements CrawlSource {
           },
           this.config.selectors.remove,
         );
-        const normalized = content
+        let cleaned = content;
+        for (const text of this.config.selectors.removeText ?? [])
+          cleaned = cleaned.replaceAll(text, "");
+        const normalized = cleaned
           .replace(/\r\n?/g, "\n")
           .replace(/\u00a0/g, " ")
           .replace(/[\t ]+\n/g, "\n")

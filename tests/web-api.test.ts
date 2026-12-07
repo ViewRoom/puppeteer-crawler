@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/server/app.js";
 import { config, catalog } from "./helpers.js";
+import { builtinSites } from "../src/adapters/sites.js";
 
 let dir: string;
 let runtime: Awaited<ReturnType<typeof createApp>>;
@@ -77,7 +78,7 @@ describe("本机管理 API", () => {
       ).statusCode,
     ).toBe(404);
     const state = await app.inject("/api/state");
-    expect(state.json().sites).toHaveLength(4);
+    expect(state.json().sites).toHaveLength(builtinSites.length);
     expect(state.headers["x-frame-options"]).toBe("DENY");
     expect(state.json().stats.books).toBe(0);
   });
