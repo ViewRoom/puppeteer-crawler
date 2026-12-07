@@ -56,6 +56,12 @@ export function Sites() {
         retries: 3,
         retryDelayMs: 1000,
         timeoutMs: 30000,
+        connectTimeoutMs: 30000,
+        circuitBreaker: {
+          failureThreshold: 5,
+          cooldownMs: 120000,
+          maxProbeAttempts: 3,
+        },
       },
       concurrency: 2,
     });

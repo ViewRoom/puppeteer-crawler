@@ -16,6 +16,11 @@ process.once("message", async (input: { config: unknown; url: string }) => {
         ...config.request,
         retries: 0,
         timeoutMs: Math.min(config.request.timeoutMs, 10_000),
+        // Preview is bounded to 30 seconds and must not enter a long cooldown.
+        circuitBreaker: {
+          ...config.request.circuitBreaker,
+          failureThreshold: 100,
+        },
       },
       pagination: {
         catalog: config.pagination.catalog

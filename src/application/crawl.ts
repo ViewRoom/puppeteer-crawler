@@ -3,7 +3,11 @@ import {
   siteSchema,
   type SiteConfig,
 } from "../adapters/config.js";
-import { errorMessage, throwIfAborted } from "../domain/errors.js";
+import {
+  errorMessage,
+  SiteUnavailableError,
+  throwIfAborted,
+} from "../domain/errors.js";
 import type { CrawlProgress, Log, TaskSummary } from "../domain/models.js";
 import {
   BrowserSource,
@@ -69,7 +73,17 @@ export class CrawlService {
         skipped: 0,
         failed: 0,
       });
-      source = await this.sourceFactory(config, signal);
+      const sourceLog = Object.fromEntries(
+        (["info", "warn", "error"] as const).map((level) => [
+          level,
+          (fields: object, message: string) =>
+            this.logger[level](
+              { ...fields, taskId, site: config.name },
+              message,
+            ),
+        ]),
+      ) as unknown as Log;
+      source = await this.sourceFactory(config, signal, sourceLog);
       if (!task.catalogComplete) {
         const book = this.store.getBook(task.bookId);
         const catalog = await source.discover(book.url, signal);
@@ -133,6 +147,10 @@ export class CrawlService {
             );
           } catch (error) {
             if (signal.aborted) return;
+            if (error instanceof SiteUnavailableError) {
+              controls.abort(error);
+              return;
+            }
             this.store.fail(taskId, item.chapterId, errorMessage(error));
             progress.done++;
             progress.failed++;
@@ -161,13 +179,26 @@ export class CrawlService {
         summary.failed ? `${summary.failed} 个章节失败，可补采失败章节` : null,
       );
     } catch (error) {
+      const automaticallyPaused =
+        error instanceof SiteUnavailableError ||
+        signal.reason instanceof SiteUnavailableError;
+      const reason = automaticallyPaused ? signal.reason || error : error;
       this.store.status(
         taskId,
-        signal.aborted ? "interrupted" : "failed",
-        errorMessage(error),
+        automaticallyPaused
+          ? "paused"
+          : signal.aborted
+            ? "interrupted"
+            : "failed",
+        errorMessage(reason),
       );
       this.logger.error(
-        { taskId, error: errorMessage(error), interrupted: signal.aborted },
+        {
+          taskId,
+          error: errorMessage(reason),
+          interrupted: signal.aborted,
+          automaticallyPaused,
+        },
         "任务未完成，已保存进度",
       );
     } finally {

@@ -134,31 +134,41 @@ npm start -- crawl --site xuanhuange --url 'http://www.xuanhuange.info/files/art
 
 玄幻阁使用静态 HTTP 模式，目录保留公告等非编号条目、忽略空链接，正文清除推荐书籍链接与“随机推荐：”标记。当前目录和正文无需分页，不把“下一章”作为“下一页”。
 
-| 字段                       | 含义                                   | 默认值                                   |
-| -------------------------- | -------------------------------------- | ---------------------------------------- |
-| `name`                     | 站点唯一名称                           | 必填                                     |
-| `transport`                | `browser` 浏览器导航或 `http` 静态获取 | `browser`                                |
-| `baseUrls`                 | 站点域名列表                           | `[]`                                     |
-| `catalogUrls`              | 默认书籍目录地址                       | `[]`，兼容旧 `baseUrls` 中的目录         |
-| `selectors.novelTitle`     | 书名选择器                             | 使用 URL 的 `novels_name` 参数或页面标题 |
-| `selectors.chapterList`    | 目录中的章节链接                       | 必填                                     |
-| `selectors.chapterContent` | 正文容器                               | 必填                                     |
-| `selectors.remove`         | 在正文容器内移除的广告等元素           | `[]`                                     |
-| `selectors.removeText`     | 移除正文中的指定文本，按字面量全部替换 | 不移除文本                               |
-| `pagination.catalog`       | 目录下一页规则                         | 不翻页                                   |
-| `pagination.content`       | 单章正文下一页规则                     | 不翻页                                   |
-| `pagination.*.selector`    | 下一页链接 CSS 选择器                  | 配置翻页时必填                           |
-| `pagination.*.text`        | 下一页文本，严格匹配                   | 不限制文本                               |
-| `pagination.*.maxPages`    | 最大页数，超限显式失败                 | `1000`                                   |
-| `request.timeoutMs`        | 导航/元素等待超时                      | `30000`                                  |
-| `request.retries`          | 失败后的额外重试次数                   | `3`                                      |
-| `request.retryDelayMs`     | 退避初始间隔，指数递增，上限 60 秒     | `1000`                                   |
-| `request.intervalMs`       | 同一站点各页面导航起始时间的最小间隔   | `500`                                    |
-| `concurrency`              | 并发章节数，1–20                       | `2`                                      |
+玄幻阁默认单并发、请求间隔 5 秒，重试从 10 秒开始退避。已经保存的站点规则不会被内置规则覆盖；升级后可在“站点管理 → 完整 JSON”中按示例更新 `request` 和 `concurrency`，保存后补采原任务。
+
+| 字段                                      | 含义                                   | 默认值                                   |
+| ----------------------------------------- | -------------------------------------- | ---------------------------------------- |
+| `name`                                    | 站点唯一名称                           | 必填                                     |
+| `transport`                               | `browser` 浏览器导航或 `http` 静态获取 | `browser`                                |
+| `baseUrls`                                | 站点域名列表                           | `[]`                                     |
+| `catalogUrls`                             | 默认书籍目录地址                       | `[]`，兼容旧 `baseUrls` 中的目录         |
+| `selectors.novelTitle`                    | 书名选择器                             | 使用 URL 的 `novels_name` 参数或页面标题 |
+| `selectors.chapterList`                   | 目录中的章节链接                       | 必填                                     |
+| `selectors.chapterContent`                | 正文容器                               | 必填                                     |
+| `selectors.remove`                        | 在正文容器内移除的广告等元素           | `[]`                                     |
+| `selectors.removeText`                    | 移除正文中的指定文本，按字面量全部替换 | 不移除文本                               |
+| `pagination.catalog`                      | 目录下一页规则                         | 不翻页                                   |
+| `pagination.content`                      | 单章正文下一页规则                     | 不翻页                                   |
+| `pagination.*.selector`                   | 下一页链接 CSS 选择器                  | 配置翻页时必填                           |
+| `pagination.*.text`                       | 下一页文本，严格匹配                   | 不限制文本                               |
+| `pagination.*.maxPages`                   | 最大页数，超限显式失败                 | `1000`                                   |
+| `request.timeoutMs`                       | 导航/元素等待超时                      | `30000`                                  |
+| `request.connectTimeoutMs`                | HTTP 模式建立 TCP/TLS 连接的超时       | `30000`，受 `timeoutMs` 总超时限制       |
+| `request.retries`                         | 失败后的额外重试次数                   | `3`                                      |
+| `request.retryDelayMs`                    | 退避初始间隔，指数递增，上限 60 秒     | `1000`                                   |
+| `request.intervalMs`                      | 同一站点各页面导航起始时间的最小间隔   | `500`                                    |
+| `request.circuitBreaker.failureThreshold` | 触发冷却的连续网络失败次数             | `5`                                      |
+| `request.circuitBreaker.cooldownMs`       | 每轮恢复探测前的冷却时间               | `120000`                                 |
+| `request.circuitBreaker.maxProbeAttempts` | 冷却后的最大探测次数                   | `3`                                      |
+| `concurrency`                             | 并发章节数，1–20                       | `2`                                      |
 
 下一页必须是带有 `href` 的链接；通过读取地址导航，避免点击后错过导航事件。`aria-disabled="true"` 或 `disabled` 视为末页。正文分页推荐设置 `text`，防止把“下一章”误当作“下一页”。目录链接按去除 URL 片段后的完整地址去重，保留目录原始顺序和标题，包括序章、番外。循环分页、超出页数或空正文会显式失败。
 
 对临时错误、HTTP 408/429 和 5xx 执行退避重试；其他 HTTP 4xx、循环分页、分页超限不会自动重试。目录按页重试；正文以整章为单位重试，只有所有分页成功后才写入该章。
+
+任务内所有并发请求共享网络故障保护：连续 5 次网络失败（包含普通重试）后暂停新请求，等待 2 分钟，再仅探测触发故障的页面一次。探测成功后复用响应并继续；失败则再冷却，最多探测 3 次，仍失败时自动将任务设为“已暂停”。阈值前已经失败的章节保留失败状态；触发保护和其他未完成的章节保留待采集状态，已保存的正文不丢失。站点恢复后选择“补采失败章节”可同时处理失败及未完成部分。手动暂停、取消和服务停止会中止冷却等待。
+
+可达的 HTTP 响应会重置网络故障计数，HTTP 状态码和选择器错误按原有重试规则处理。故障保护针对连接和传输错误，不会修复站点或网络本身。任务日志记录冷却、探测和恢复过程，网络错误保留 URL、耗时及底层错误码（例如 `UND_ERR_CONNECT_TIMEOUT`、`ECONNRESET`）。站点预览保持短时验证，不进入长时间冷却。
 
 内置 `bingfengxs` 已验证目录和前三章，`xuanhuange` 已验证目录与抽样正文（站点结构后续仍可能变化）；另外三个站点沿用旧项目的地址与选择器，**未验证这些外部站点当前可用性**，可能需要更新配置。当前适配器支持链接分页，不包含点击事件分页、登录或验证码处理。
 

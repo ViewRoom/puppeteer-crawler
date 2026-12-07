@@ -37,9 +37,28 @@ export const siteSchema = z
     request: z
       .object({
         timeoutMs: z.number().int().positive().max(300_000).default(30_000),
+        connectTimeoutMs: z
+          .number()
+          .int()
+          .positive()
+          .max(300_000)
+          .default(30_000),
         retries: z.number().int().min(0).max(10).default(3),
         retryDelayMs: z.number().int().min(0).max(60_000).default(1000),
         intervalMs: z.number().int().min(0).max(60_000).default(500),
+        circuitBreaker: z
+          .object({
+            failureThreshold: z.number().int().positive().max(100).default(5),
+            cooldownMs: z
+              .number()
+              .int()
+              .positive()
+              .max(3_600_000)
+              .default(120_000),
+            maxProbeAttempts: z.number().int().positive().max(10).default(3),
+          })
+          .strict()
+          .prefault({}),
       })
       .strict()
       .prefault({}),

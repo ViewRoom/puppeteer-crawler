@@ -1,9 +1,14 @@
 import puppeteer, { type Browser, type Page } from "puppeteer";
-import { setTimeout } from "node:timers/promises";
+import { Agent, fetch as fetchHtml } from "undici";
 import { canonicalUrl, type SiteConfig } from "../../adapters/config.js";
-import { CrawlError, throwIfAborted } from "../../domain/errors.js";
-import type { ChapterLink } from "../../domain/models.js";
+import {
+  CrawlError,
+  NetworkRequestError,
+  throwIfAborted,
+} from "../../domain/errors.js";
+import type { ChapterLink, Log } from "../../domain/models.js";
 import { retry } from "./retry.js";
+import { SiteRequestGuard } from "./request-guard.js";
 
 export interface Catalog {
   title: string;
@@ -19,20 +24,34 @@ export interface CrawlSource {
 export type SourceFactory = (
   config: SiteConfig,
   signal: AbortSignal,
+  logger?: Log,
 ) => Promise<CrawlSource>;
 
 export class BrowserSource implements CrawlSource {
-  private nextRequestAt = 0;
   private readonly onAbort: () => void;
   private readonly documentUrls = new WeakMap<Page, string>();
+  private readonly guard: SiteRequestGuard;
+  private readonly dispatcher?: Agent;
 
   private constructor(
     private readonly browser: Browser,
     private readonly config: SiteConfig,
     private readonly signal: AbortSignal,
+    logger?: Log,
   ) {
+    this.guard = new SiteRequestGuard(config.request, logger);
+    if (config.transport === "http")
+      this.dispatcher = new Agent({
+        connect: {
+          timeout: Math.min(
+            config.request.connectTimeoutMs,
+            config.request.timeoutMs,
+          ),
+        },
+      });
     this.onAbort = () => {
       void this.browser.close().catch(() => undefined);
+      void this.dispatcher?.destroy().catch(() => undefined);
     };
     signal.addEventListener("abort", this.onAbort, { once: true });
     if (signal.aborted) this.onAbort();
@@ -41,6 +60,7 @@ export class BrowserSource implements CrawlSource {
   static async create(
     config: SiteConfig,
     signal: AbortSignal,
+    logger?: Log,
   ): Promise<BrowserSource> {
     throwIfAborted(signal);
     const browser = await puppeteer.launch({
@@ -51,7 +71,23 @@ export class BrowserSource implements CrawlSource {
       handleSIGHUP: false,
       args: process.env.CRAWLER_NO_SANDBOX === "1" ? ["--no-sandbox"] : [],
     });
-    return new BrowserSource(browser, config, signal);
+    return new BrowserSource(browser, config, signal, logger);
+  }
+
+  private async networkRequest<T>(
+    url: string,
+    signal: AbortSignal,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    return this.guard.run(async () => {
+      const started = Date.now();
+      try {
+        return await operation();
+      } catch (error) {
+        throwIfAborted(signal);
+        throw new NetworkRequestError(url, Date.now() - started, error);
+      }
+    }, signal);
   }
 
   private async navigate(
@@ -60,29 +96,42 @@ export class BrowserSource implements CrawlSource {
     selector: string,
     signal: AbortSignal,
   ): Promise<void> {
-    // Reserve request start times synchronously so concurrent pages share one site rate limit.
-    const startAt = Math.max(Date.now(), this.nextRequestAt);
-    this.nextRequestAt = startAt + this.config.request.intervalMs;
-    await setTimeout(Math.max(0, startAt - Date.now()), undefined, { signal });
     throwIfAborted(signal);
     let status: number;
     if (this.config.transport === "http") {
       // Keep the explicitly requested protocol. Chromium's automatic HTTPS
       // upgrades can make otherwise accessible HTTP-only sites unreachable.
-      const response = await fetch(url, {
-        signal: AbortSignal.any([
-          signal,
-          AbortSignal.timeout(this.config.request.timeoutMs),
-        ]),
+      const fetched = await this.networkRequest(url, signal, async () => {
+        const response = await fetchHtml(url, {
+          dispatcher: this.dispatcher,
+          signal: AbortSignal.any([
+            signal,
+            AbortSignal.timeout(this.config.request.timeoutMs),
+          ]),
+        });
+        if (response.status >= 400) {
+          await response.body?.cancel();
+          return {
+            status: response.status,
+            url: response.url,
+            bytes: null,
+            contentType: "",
+          };
+        }
+        return {
+          status: response.status,
+          url: response.url,
+          bytes: await response.arrayBuffer(),
+          contentType: response.headers.get("content-type") || "",
+        };
       });
-      status = response.status;
-      if (status < 400) {
-        const bytes = await response.arrayBuffer();
-        const contentType = response.headers.get("content-type") || "";
+      status = fetched.status;
+      if (fetched.bytes !== null) {
         const charset =
-          contentType.match(/charset\s*=\s*["']?([\w-]+)/i)?.[1] || "utf-8";
-        const html = new TextDecoder(charset).decode(bytes);
-        this.documentUrls.set(page, response.url);
+          fetched.contentType.match(/charset\s*=\s*["']?([\w-]+)/i)?.[1] ||
+          "utf-8";
+        const html = new TextDecoder(charset).decode(fetched.bytes);
+        this.documentUrls.set(page, fetched.url);
         await page.setContent(html, {
           waitUntil: "domcontentloaded",
           timeout: this.config.request.timeoutMs,
@@ -91,15 +140,15 @@ export class BrowserSource implements CrawlSource {
           const base = document.createElement("base");
           base.href = baseUrl;
           document.head.prepend(base);
-        }, response.url);
-      } else {
-        await response.body?.cancel();
+        }, fetched.url);
       }
     } else {
-      const response = await page.goto(url, {
-        waitUntil: "domcontentloaded",
-        timeout: this.config.request.timeoutMs,
-      });
+      const response = await this.networkRequest(url, signal, () =>
+        page.goto(url, {
+          waitUntil: "domcontentloaded",
+          timeout: this.config.request.timeoutMs,
+        }),
+      );
       status = response?.status() ?? 200;
     }
     if (status >= 400) {
@@ -295,6 +344,6 @@ export class BrowserSource implements CrawlSource {
 
   async close(): Promise<void> {
     this.signal.removeEventListener("abort", this.onAbort);
-    await this.browser.close();
+    await Promise.all([this.browser.close(), this.dispatcher?.destroy()]);
   }
 }

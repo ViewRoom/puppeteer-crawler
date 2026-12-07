@@ -51,6 +51,39 @@ it("自定义 JSON 同名覆盖内置站点，无需修改源码", async () => {
   ).toBe("#content");
 });
 
+it("旧配置补全连接超时及故障保护默认值，拒绝非法保护参数", () => {
+  const site = siteSchema.parse({
+    name: "legacy",
+    selectors: { chapterList: "a", chapterContent: "main" },
+  });
+  expect(site.request.connectTimeoutMs).toBe(30000);
+  expect(site.request.circuitBreaker).toEqual({
+    failureThreshold: 5,
+    cooldownMs: 120000,
+    maxProbeAttempts: 3,
+  });
+  for (const circuitBreaker of [
+    { failureThreshold: 0 },
+    { cooldownMs: 0 },
+    { cooldownMs: 3600001 },
+    { maxProbeAttempts: 0 },
+    { unknown: true },
+  ]) {
+    expect(() =>
+      siteSchema.parse({
+        ...site,
+        request: { ...site.request, circuitBreaker },
+      }),
+    ).toThrow();
+  }
+  expect(() =>
+    siteSchema.parse({
+      ...site,
+      request: { ...site.request, connectTimeoutMs: 0 },
+    }),
+  ).toThrow();
+});
+
 it("站点域名与默认目录分离，兼容旧目录配置且不会用首页补充空目录", () => {
   const { catalogUrls: _catalogUrls, ...legacy } = config;
   const migrated = siteSchema.parse({

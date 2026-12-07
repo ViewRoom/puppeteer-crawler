@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CrawlService } from "../src/application/crawl.js";
 import { Store } from "../src/infrastructure/storage/store.js";
-import { CrawlError } from "../src/domain/errors.js";
+import {
+  CrawlError,
+  NetworkRequestError,
+  SiteUnavailableError,
+} from "../src/domain/errors.js";
+import { SiteRequestGuard } from "../src/infrastructure/browser/request-guard.js";
 import { catalog, config, signal, silent } from "./helpers.js";
 
 const stores: Store[] = [];
@@ -22,6 +27,124 @@ afterEach(() => {
 });
 
 describe("采集任务", () => {
+  it("自动暂停会中止其他并发章节，保留待采状态和已完成正文", async () => {
+    const store = memory();
+    const waiting = Promise.withResolvers<void>();
+    const source = {
+      discover: async () => ({
+        ...catalog,
+        chapters: [
+          ...catalog.chapters,
+          { url: "https://example.test/3", title: "第三章", position: 2 },
+        ],
+      }),
+      readChapter: async (url: string, currentSignal: AbortSignal) => {
+        if (url.endsWith("/1")) return "成功的正文";
+        if (url.endsWith("/2")) {
+          await waiting.promise;
+          throw new SiteUnavailableError(new Error("连接超时"), 3);
+        }
+        waiting.resolve();
+        return new Promise<string>((_, reject) => {
+          currentSignal.addEventListener(
+            "abort",
+            () => reject(currentSignal.reason),
+            { once: true },
+          );
+        });
+      },
+      close: vi.fn(async () => {}),
+    };
+    const result = await new CrawlService(
+      store,
+      silent,
+      async () => source,
+    ).start(config, "https://example.test/book", signal());
+    expect(result).toMatchObject({
+      status: "paused",
+      succeeded: 1,
+      pending: 2,
+      failed: 0,
+    });
+    expect(store.items(result.id).map(({ status }) => status)).toEqual([
+      "succeeded",
+      "pending",
+      "pending",
+    ]);
+    expect(store.chapters(result.bookId)[0]?.content).toBe("成功的正文");
+    expect(result.error).toContain("自动暂停");
+    expect(source.close).toHaveBeenCalledOnce();
+  });
+
+  it.each(["pause", "cancel"] as const)(
+    "冷却期间用户 %s 能及时结束任务",
+    async (action) => {
+      const store = memory();
+      const logger = {
+        ...silent,
+        warn(fields: object, message: string) {
+          if (message.includes("冷却探测"))
+            store.requestControl((fields as { taskId: string }).taskId, action);
+        },
+      };
+      const service = new CrawlService(
+        store,
+        logger,
+        async (site, _, sourceLog) => {
+          const guard = new SiteRequestGuard(
+            {
+              ...site.request,
+              circuitBreaker: {
+                failureThreshold: 1,
+                cooldownMs: 120000,
+                maxProbeAttempts: 3,
+              },
+            },
+            sourceLog,
+          );
+          return {
+            discover: async () => catalog,
+            readChapter: async (url, currentSignal) =>
+              guard.run(async () => {
+                throw new NetworkRequestError(url, 10, new Error("连接断开"));
+              }, currentSignal),
+            close: async () => {},
+          };
+        },
+      );
+      const result = await service.start(
+        config,
+        "https://example.test/book",
+        signal(),
+      );
+      expect(result).toMatchObject({
+        status: action === "pause" ? "paused" : "cancelled",
+        failed: 0,
+        pending: 2,
+      });
+      expect(store.control(result.id)).toBeNull();
+    },
+  );
+
+  it("目录阶段耗尽探测也自动暂停，不保存不完整目录", async () => {
+    const store = memory();
+    const read = vi.fn(async () => "正文");
+    const result = await new CrawlService(store, silent, async () => ({
+      discover: async () => {
+        throw new SiteUnavailableError(new Error("目录连接超时"), 3);
+      },
+      readChapter: read,
+      close: async () => {},
+    })).start(config, "https://example.test/book", signal());
+    expect(result).toMatchObject({
+      status: "paused",
+      catalogComplete: 0,
+      failed: 0,
+    });
+    expect(result.error).toContain("目录连接超时");
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("章节失败保留成功内容，retry 只补采失败章节，随后增量采集只抓新增内容", async () => {
     const store = memory();
     let failing = true;

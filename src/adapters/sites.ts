@@ -39,11 +39,17 @@ export const builtinSites = [
     },
     request: {
       timeoutMs: 30000,
+      connectTimeoutMs: 30000,
       retries: 3,
-      retryDelayMs: 1000,
-      intervalMs: 1000,
+      retryDelayMs: 10000,
+      intervalMs: 5000,
+      circuitBreaker: {
+        failureThreshold: 5,
+        cooldownMs: 120000,
+        maxProbeAttempts: 3,
+      },
     },
-    concurrency: 2,
+    concurrency: 1,
   },
   {
     name: "deqixs",
