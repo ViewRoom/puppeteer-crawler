@@ -25,6 +25,7 @@ import { TaskTable } from "./Tasks.js";
 import type { Chapter } from "../../../src/domain/models.js";
 import type {
   ChapterSummary,
+  ExportRecord,
   PageResult,
 } from "../../../src/shared/contracts.js";
 
@@ -176,12 +177,18 @@ export function BookDetail() {
   async function exportTxt() {
     setBusy(true);
     try {
-      await api("/exports", {
+      const record = await api<ExportRecord>("/exports", {
         method: "POST",
         body: { bookId: id, format: "txt" },
       });
+      const link = document.createElement("a");
+      link.href = `/api/exports/${record.id}/download`;
+      link.download = record.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
       await refresh();
-      notify("TXT 已生成，可在导出中心下载");
+      notify("已发起 TXT 下载，也可在导出中心重新下载");
     } catch (error) {
       notify((error as Error).message, true);
     } finally {
@@ -209,7 +216,7 @@ export function BookDetail() {
               onClick={() => void exportTxt()}
             >
               <Download size={17} />
-              导出 TXT
+              {busy ? "正在导出…" : "导出 TXT"}
             </Button>
             <Button onClick={() => openTask(book.site, book.url)}>
               <Plus size={17} />
