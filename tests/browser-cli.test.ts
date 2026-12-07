@@ -66,6 +66,8 @@ beforeAll(async () => {
         "chapter-page2",
         "xuanhuange-catalog",
         "xuanhuange-chapter",
+        "owlook-catalog",
+        "owlook-chapter",
       ].map(
         async (name) =>
           [
@@ -92,6 +94,10 @@ beforeAll(async () => {
       response.end(fixtures.get("xuanhuange-catalog"));
     else if (url.pathname === "/xuanhuange/1.html")
       response.end(fixtures.get("xuanhuange-chapter"));
+    else if (url.pathname === "/owlook/chapter")
+      response.end(fixtures.get("owlook-catalog"));
+    else if (url.pathname === "/owlook/owllook_content")
+      response.end(fixtures.get("owlook-chapter"));
     else if (url.pathname === "/chapter/1")
       response.end(
         fixtures.get(
@@ -158,6 +164,42 @@ afterAll(async () => {
 });
 
 describe("真实 Chromium 与本地页面", () => {
+  it("owlook 规则保留聚合章节 URL 与公告，排除书籍操作和最新章节链接，清理正文广告且不串章", async () => {
+    const config = builtinSites.find((site) => site.name === "owlook")!;
+    const source = await BrowserSource.create(
+      {
+        ...config,
+        request: { ...config.request, intervalMs: 0 },
+      },
+      signal(),
+    );
+    try {
+      const catalog = await source.discover(`${base}/owlook/chapter`, signal());
+      expect(catalog.title).toBe("测试小说");
+      expect(catalog.chapters.map(({ title }) => title)).toEqual([
+        "第1章",
+        "更新说明",
+        "第2章",
+      ]);
+      const first = new URL(catalog.chapters[0]!.url);
+      expect(first.origin).toBe(base);
+      expect(first.pathname).toBe("/owlook/owllook_content");
+      expect(first.searchParams.get("url")).toBe(
+        "http://origin.test/book/1.html",
+      );
+      expect(first.searchParams.get("chapter_url")).toBe(
+        "http://origin.test/book/",
+      );
+      expect(first.searchParams.get("novels_name")).toBe("测试小说");
+      expect(await source.readChapter(first.href, signal())).toBe(
+        "第一段测试正文。\n\n第二段测试正文。",
+      );
+      expect(requests.get("/owlook/owllook_content")).toBe(1);
+    } finally {
+      await source.close();
+    }
+  });
+
   it("玄幻阁规则按目录顺序保留公告、忽略空链接并清除正文推荐，不串入下一章", async () => {
     const config = builtinSites.find((site) => site.name === "xuanhuange")!;
     const source = await BrowserSource.create(config, signal());

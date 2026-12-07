@@ -129,6 +129,16 @@ it("玄幻阁示例与内置规则一致，拒绝空的正文清理文本", asyn
   ).toThrow();
 });
 
+it("owlook 示例与内置规则一致，使用当前无 www 域名及目录", async () => {
+  const sites = await loadCustomSites("examples/owlook.json");
+  const site = builtinSites.find((site) => site.name === "owlook")!;
+  expect(sites).toEqual([site]);
+  expect(site.baseUrls).toEqual(["https://owlook.com.cn/"]);
+  const catalog = new URL(site.catalogUrls[0]!);
+  expect(catalog.hostname).toBe("owlook.com.cn");
+  expect(catalog.searchParams.get("novels_name")).toBe("没钱修什么仙？");
+});
+
 it("采集进程互斥且能恢复死进程留下的锁", () => {
   const path = join(directory(), "crawler.sqlite");
   const release = acquireRunLock(path);

@@ -1,0 +1,16 @@
+{
+  "name": "owlook",
+  "transport": "browser",
+  "baseUrls": ["https://owlook.com.cn/"],
+  "catalogUrls": [
+    "https://owlook.com.cn/chapter?url=http://www.ibiqugu.net/70/70109/&novels_name=%E6%B2%A1%E9%92%B1%E4%BF%AE%E4%BB%80%E4%B9%88%E4%BB%99%EF%BC%9F"
+  ],
+  "selectors": {
+    "novelTitle": "#info h1",
+    "chapterList": "#list dl dd a",
+    "chapterContent": ".show-content",
+    "remove": ["script", "style", "ins", "iframe", ".adsbygoogle"]
+  },
+  "request": { "intervalMs": 5000, "retryDelayMs": 10000 },
+  "concurrency": 1
+}

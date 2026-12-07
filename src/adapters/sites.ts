@@ -83,13 +83,17 @@ export const builtinSites = [
   },
   {
     name: "owlook",
-    baseUrls: ["https://www.owlook.com.cn/"],
+    baseUrls: ["https://owlook.com.cn/"],
     catalogUrls: [
-      "https://www.owlook.com.cn/chapter?url=https://www.bi05.cc/html/71065/&novels_name=%E9%97%AE%E9%81%93%E7%BA%A2%E5%B0%98",
+      "https://owlook.com.cn/chapter?url=http://www.ibiqugu.net/70/70109/&novels_name=%E6%B2%A1%E9%92%B1%E4%BF%AE%E4%BB%80%E4%B9%88%E4%BB%99%EF%BC%9F",
     ],
     selectors: {
-      chapterList: ".all-chapter .listmain dl dd a",
-      chapterContent: "#chaptercontent",
+      novelTitle: "#info h1",
+      chapterList: "#list dl dd a",
+      chapterContent: ".show-content",
+      remove: ["script", "style", "ins", "iframe", ".adsbygoogle"],
     },
+    request: { intervalMs: 5000, retryDelayMs: 10000 },
+    concurrency: 1,
   },
 ].map((site) => siteSchema.parse(site));
