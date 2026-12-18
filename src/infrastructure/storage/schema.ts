@@ -2,16 +2,19 @@ import type { DatabaseSync } from "node:sqlite";
 
 export function migrate(db: DatabaseSync): void {
   db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
-  const version = Number(db.prepare("PRAGMA user_version").get()?.user_version);
-  if (version > 2)
-    throw new Error(
-      `数据库版本 ${version} 高于当前程序支持的版本 2，请升级程序`,
-    );
   db.exec("PRAGMA journal_mode = WAL");
-  if (version === 2) return;
+  if (db.prepare("PRAGMA user_version").get()?.user_version === 3) return;
   db.exec("BEGIN IMMEDIATE");
   try {
-    db.exec(`
+    const version = Number(
+      db.prepare("PRAGMA user_version").get()?.user_version,
+    );
+    if (version > 3)
+      throw new Error(
+        `数据库版本 ${version} 高于当前程序支持的版本 3，请升级程序`,
+      );
+    if (version < 2)
+      db.exec(`
       CREATE TABLE IF NOT EXISTS books (
         id TEXT PRIMARY KEY, site TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL,
         updated_at TEXT NOT NULL, UNIQUE(site, url)
@@ -64,7 +67,11 @@ export function migrate(db: DatabaseSync): void {
       );
       CREATE UNIQUE INDEX IF NOT EXISTS task_book_active ON tasks(book_id)
         WHERE status IN ('pending', 'queued', 'running', 'paused', 'interrupted', 'failed');
-      PRAGMA user_version = 2;
+    `);
+    if (version < 3)
+      db.exec(`
+      ALTER TABLE books ADD COLUMN author TEXT;
+      PRAGMA user_version = 3;
     `);
     db.exec("COMMIT");
   } catch (error) {

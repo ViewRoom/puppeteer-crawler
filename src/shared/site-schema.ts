@@ -21,6 +21,7 @@ export const siteSchema = z
     selectors: z
       .object({
         novelTitle: z.string().min(1).optional(),
+        novelAuthor: z.string().min(1).optional(),
         chapterList: z.string().min(1),
         chapterContent: z.string().min(1),
         remove: z.array(z.string().min(1)).default([]),

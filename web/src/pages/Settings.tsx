@@ -186,14 +186,17 @@ function SiteEditor({
     }
   }
   function selector(
-    key: "novelTitle" | "chapterList" | "chapterContent",
+    key: "novelTitle" | "novelAuthor" | "chapterList" | "chapterContent",
     value: string,
   ) {
     setConfig({
       ...config,
       selectors: {
         ...config.selectors,
-        [key]: key === "novelTitle" && !value ? undefined : value,
+        [key]:
+          (key === "novelTitle" || key === "novelAuthor") && !value
+            ? undefined
+            : value,
       },
     });
   }
@@ -298,6 +301,16 @@ function SiteEditor({
                   placeholder="h1"
                   onChange={(event) =>
                     selector("novelTitle", event.target.value)
+                  }
+                />
+              </label>
+              <label>
+                作者选择器
+                <input
+                  value={config.selectors.novelAuthor || ""}
+                  placeholder="可选"
+                  onChange={(event) =>
+                    selector("novelAuthor", event.target.value)
                   }
                 />
               </label>
@@ -775,7 +788,7 @@ export function Exports() {
             description={
               data!.books.length
                 ? "选择书籍，生成有序的 TXT 或 JSON 文件。"
-                : "先添加一本书，完成采集后即可导出。"
+                : "先添加一本书，采集后即可导出。"
             }
             action={
               data!.books.length ? (
@@ -800,7 +813,6 @@ function ExportForm({ onClose }: { onClose: () => void }) {
   const { data, refresh, notify } = useApp();
   const [bookId, setBookId] = useState(data!.books[0]?.id || "");
   const [format, setFormat] = useState("txt");
-  const [allowPartial, setAllowPartial] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: FormEvent) {
@@ -810,7 +822,7 @@ function ExportForm({ onClose }: { onClose: () => void }) {
     try {
       await api<ExportRecord>("/exports", {
         method: "POST",
-        body: { bookId, format, allowPartial },
+        body: { bookId, format, allowPartial: true },
       });
       await refresh();
       notify("文件已生成，可以下载了");
@@ -825,7 +837,7 @@ function ExportForm({ onClose }: { onClose: () => void }) {
   return (
     <Dialog
       title="导出书籍"
-      subtitle="文件按当前目录顺序生成，保留章节标题。"
+      subtitle="文件按当前目录顺序生成，缺少的章节会在文件中标注。"
       onClose={onClose}
     >
       <form className="form-body" onSubmit={(event) => void submit(event)}>
@@ -851,17 +863,6 @@ function ExportForm({ onClose }: { onClose: () => void }) {
             <option value="txt">TXT · 纯文本阅读</option>
             <option value="json">JSON · 结构化章节数据</option>
           </select>
-        </label>
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={allowPartial}
-            onChange={(event) => setAllowPartial(event.target.checked)}
-          />
-          <span>
-            允许导出缺章版本
-            <small>默认在缺章时停止导出，勾选后在文件中标注缺章。</small>
-          </span>
         </label>
         <FormError message={error} />
         <div className="dialog-footer">

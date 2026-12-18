@@ -12,6 +12,7 @@ import { SiteRequestGuard } from "./request-guard.js";
 
 export interface Catalog {
   title: string;
+  author?: string;
   chapters: ChapterLink[];
 }
 
@@ -215,6 +216,7 @@ export class BrowserSource implements CrawlSource {
       const visited = new Set<string>();
       let current: string | null = canonicalUrl(url);
       let title = "";
+      let author: string | undefined;
       const pagination = this.config.pagination.catalog;
       while (current) {
         throwIfAborted(signal);
@@ -253,6 +255,28 @@ export class BrowserSource implements CrawlSource {
               "未能提取书名，请检查 novelTitle 选择器",
               false,
             );
+          author = await page.evaluate((selector) => {
+            const selectors = [
+              selector,
+              'meta[property="og:novel:author"]',
+              'meta[property="book:author"]',
+              '[itemprop="author"]',
+            ];
+            for (const candidate of selectors) {
+              if (!candidate) continue;
+              const element = document.querySelector(candidate);
+              const value =
+                element instanceof HTMLMetaElement
+                  ? element.content
+                  : element?.textContent;
+              const name = value
+                ?.trim()
+                .replace(/^作者\s*[:：]\s*/, "")
+                .trim();
+              if (name) return name;
+            }
+            return undefined;
+          }, this.config.selectors.novelAuthor);
         }
         const links = await page.$$eval(
           this.config.selectors.chapterList,
@@ -286,7 +310,7 @@ export class BrowserSource implements CrawlSource {
           "目录没有有效章节，请检查 chapterList 选择器",
           false,
         );
-      return { title, chapters: [...chapters.values()] };
+      return { title, author, chapters: [...chapters.values()] };
     } finally {
       await page.close().catch(() => undefined);
     }

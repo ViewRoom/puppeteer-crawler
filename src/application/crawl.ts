@@ -93,6 +93,7 @@ export class CrawlService {
           catalog.title,
           catalog.chapters,
           Boolean(task.refresh),
+          catalog.author,
         );
         this.logger.info(
           { taskId, chapters: catalog.chapters.length },

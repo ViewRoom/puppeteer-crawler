@@ -12,7 +12,7 @@ import {
   NotFoundError,
   errorMessage,
 } from "../domain/errors.js";
-import { exportBook, safeFilename } from "../exporters/book.js";
+import { exportBook } from "../exporters/book.js";
 import { Store } from "../infrastructure/storage/store.js";
 import { WorkerSupervisor, previewInProcess } from "./processes.js";
 import type { Dashboard, WorkerState } from "../shared/contracts.js";
@@ -151,6 +151,14 @@ export async function createApp(options: {
     }
     return store.summary(id);
   });
+  app.patch("/api/books/:id", async (request) => {
+    const { id } = idParams.parse(request.params);
+    const { author } = z
+      .object({ author: z.string().trim().max(120) })
+      .strict()
+      .parse(request.body);
+    return store.setBookAuthor(id, author || null);
+  });
   app.get("/api/books/:id/chapters", async (request) => {
     const { id } = idParams.parse(request.params);
     const query = pagination.parse(request.query);
@@ -220,14 +228,9 @@ export async function createApp(options: {
       })
       .strict()
       .parse(request.body);
-    const book = store.getBook(body.bookId);
-    const record = store.createExport(
-      book.id,
-      body.format,
-      `${safeFilename(book.title)}.${body.format}`,
-    );
+    const record = store.createExport(body.bookId, body.format);
     try {
-      const result = await exportBook(store, book.id, {
+      const result = await exportBook(store, body.bookId, {
         format: body.format,
         allowPartial: body.allowPartial,
         outputDir: join(dataDir, "exports"),
@@ -256,9 +259,13 @@ export async function createApp(options: {
         ? "application/json; charset=utf-8"
         : "text/plain; charset=utf-8",
     );
+    const filename = encodeURIComponent(record.filename).replace(
+      /['()*]/g,
+      (character) => `%${character.charCodeAt(0).toString(16)}`,
+    );
     reply.header(
       "Content-Disposition",
-      `attachment; filename="book.${record.format}"; filename*=UTF-8''${encodeURIComponent(record.filename)}`,
+      `attachment; filename="book.${record.format}"; filename*=UTF-8''${filename}`,
     );
     return reply.send(createReadStream(path));
   });

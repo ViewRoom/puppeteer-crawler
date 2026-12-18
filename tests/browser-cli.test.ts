@@ -176,6 +176,7 @@ describe("真实 Chromium 与本地页面", () => {
     try {
       const catalog = await source.discover(`${base}/owlook/chapter`, signal());
       expect(catalog.title).toBe("测试小说");
+      expect(catalog.author).toBe("测试作者");
       expect(catalog.chapters.map(({ title }) => title)).toEqual([
         "第1章",
         "更新说明",

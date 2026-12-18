@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   Plus,
@@ -7,6 +7,7 @@ import {
   Search,
   ArrowLeft,
   Download,
+  Pencil,
   ExternalLink,
 } from "lucide-react";
 import { useApp } from "../lib/context.js";
@@ -22,7 +23,7 @@ import {
   Status,
 } from "../components/ui.js";
 import { TaskTable } from "./Tasks.js";
-import type { Chapter } from "../../../src/domain/models.js";
+import type { Book, Chapter } from "../../../src/domain/models.js";
 import type {
   ChapterSummary,
   ExportRecord,
@@ -162,6 +163,7 @@ export function BookDetail() {
   const [offset, setOffset] = useState(0);
   const [chapter, setChapter] = useState<Chapter | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editingAuthor, setEditingAuthor] = useState(false);
   const book = data!.books.find((item) => item.id === id);
   const result = useResource<PageResult<ChapterSummary>>(
     `/books/${id}/chapters?offset=${offset}&limit=50&search=${encodeURIComponent(search)}`,
@@ -179,7 +181,7 @@ export function BookDetail() {
     try {
       const record = await api<ExportRecord>("/exports", {
         method: "POST",
-        body: { bookId: id, format: "txt" },
+        body: { bookId: id, format: "txt", allowPartial: true },
       });
       const link = document.createElement("a");
       link.href = `/api/exports/${record.id}/download`;
@@ -188,7 +190,11 @@ export function BookDetail() {
       link.click();
       link.remove();
       await refresh();
-      notify("已发起 TXT 下载，也可在导出中心重新下载");
+      notify(
+        record.missing
+          ? `已发起 TXT 下载，文件中已标注缺少的 ${number(record.missing)} 章`
+          : "已发起 TXT 下载，也可在导出中心重新下载",
+      );
     } catch (error) {
       notify((error as Error).message, true);
     } finally {
@@ -207,9 +213,13 @@ export function BookDetail() {
       </Link>
       <PageTitle
         title={book.title}
-        description={`已收集 ${number(book.downloaded)} / ${number(book.total)} 章 · 更新于 ${date(book.updatedAt)}`}
+        description={`${book.author || "未知作者"} · 已收集 ${number(book.downloaded)} / ${number(book.total)} 章 · 更新于 ${date(book.updatedAt)}`}
         action={
           <div className="button-group">
+            <Button kind="ghost" onClick={() => setEditingAuthor(true)}>
+              <Pencil size={16} />
+              编辑作者
+            </Button>
             <Button
               kind="secondary"
               disabled={busy}
@@ -288,6 +298,9 @@ export function BookDetail() {
           />
         )}
       </section>
+      {editingAuthor && (
+        <BookAuthorForm book={book} onClose={() => setEditingAuthor(false)} />
+      )}
       {chapter && (
         <Dialog
           title={chapter.title}
@@ -299,5 +312,60 @@ export function BookDetail() {
         </Dialog>
       )}
     </>
+  );
+}
+
+function BookAuthorForm({
+  book,
+  onClose,
+}: {
+  book: Book;
+  onClose: () => void;
+}) {
+  const { refresh, notify } = useApp();
+  const [author, setAuthor] = useState(book.author || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api<Book>(`/books/${book.id}`, {
+        method: "PATCH",
+        body: { author },
+      });
+      await refresh();
+      notify("作者已更新");
+      onClose();
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title="编辑作者" subtitle={book.title} onClose={onClose}>
+      <form className="form-body" onSubmit={(event) => void submit(event)}>
+        <label>
+          作者
+          <input
+            value={author}
+            maxLength={120}
+            placeholder="未知作者"
+            onChange={(event) => setAuthor(event.target.value)}
+          />
+        </label>
+        <FormError message={error} />
+        <div className="dialog-footer">
+          <Button type="button" kind="secondary" onClick={onClose}>
+            取消
+          </Button>
+          <Button type="submit" disabled={busy}>
+            {busy ? "正在保存…" : "保存"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

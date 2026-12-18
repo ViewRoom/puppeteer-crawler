@@ -26,10 +26,12 @@ describe("Web 持久化队列与迁移", () => {
       const legacy = new DatabaseSync(path);
       legacy.exec(`DROP TABLE exports; DROP TABLE schedules; DROP TABLE task_events;
         DROP TABLE task_controls; DROP TABLE task_queue; DROP TABLE sites;
+        ALTER TABLE books DROP COLUMN author;
         DROP INDEX task_book_active; PRAGMA user_version = 1;`);
       legacy.close();
       store = new Store(path);
       expect(store.summary(task.id)).toEqual(before);
+      expect(store.getBook(task.bookId).author).toBeNull();
       expect(store.chapters(task.bookId)[0]?.content).toBe("已保存的旧正文");
       expect(store.getSite("test").config).toEqual(config);
       store.enqueue(task.id, "resume");

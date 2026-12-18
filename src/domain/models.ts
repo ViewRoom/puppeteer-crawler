@@ -15,6 +15,7 @@ export interface Book {
   site: string;
   url: string;
   title: string;
+  author: string | null;
   updatedAt: string;
 }
 

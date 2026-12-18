@@ -170,14 +170,29 @@ describe("本机管理 API", () => {
     });
     expect(partial.statusCode).toBe(201);
     expect(partial.json().missing).toBe(1);
+    expect(partial.json().filename).toBe("测试小说-未知作者.json");
+    const savedAuthor = await app.inject({
+      method: "PATCH",
+      url: `/api/books/${bookId}`,
+      payload: { author: "  测试/作者  " },
+    });
+    expect(savedAuthor.statusCode).toBe(200);
+    expect(savedAuthor.json().author).toBe("测试/作者");
     const download = await app.inject(
       `/api/exports/${partial.json().id}/download`,
     );
     expect(download.statusCode).toBe(200);
     expect(download.json().incomplete).toBe(true);
     expect(download.headers["content-disposition"]).toContain(
-      "filename*=UTF-8''",
+      `filename*=UTF-8''${encodeURIComponent("测试小说-测试_作者.json")}`,
     );
+    const txt = await app.inject({
+      method: "POST",
+      url: "/api/exports",
+      payload: { bookId, format: "txt", allowPartial: true },
+    });
+    expect(txt.statusCode).toBe(201);
+    expect(txt.json().filename).toBe("测试小说-测试_作者.txt");
     const failed = store
       .exports()
       .find((record) => record.status === "failed")!;

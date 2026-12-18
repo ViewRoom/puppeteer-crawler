@@ -8,6 +8,7 @@ import {
   type SiteConfig,
 } from "../../adapters/config.js";
 import { ConflictError, NotFoundError } from "../../domain/errors.js";
+import { bookDownloadFilename } from "../../exporters/book.js";
 import type {
   ChapterSummary,
   ExportRecord,
@@ -29,7 +30,7 @@ import type {
 
 const taskColumns = `id, book_id AS bookId, site_config AS siteConfig, status,
   catalog_complete AS catalogComplete, refresh, error, created_at AS createdAt, updated_at AS updatedAt`;
-const bookColumns = "id, site, url, title, updated_at AS updatedAt";
+const bookColumns = "id, site, url, title, author, updated_at AS updatedAt";
 
 export class Store {
   private readonly db: DatabaseSync;
@@ -102,10 +103,15 @@ export class Store {
     return book as unknown as Book;
   }
 
+  setBookAuthor(id: string, author: string | null): Book {
+    this.db.prepare("UPDATE books SET author = ? WHERE id = ?").run(author, id);
+    return this.getBook(id);
+  }
+
   listBooks(): (Book & { total: number; downloaded: number })[] {
     return this.db
       .prepare(
-        `SELECT b.id, b.site, b.url, b.title, b.updated_at AS updatedAt,
+        `SELECT b.id, b.site, b.url, b.title, b.author, b.updated_at AS updatedAt,
       COUNT(c.id) AS total, COUNT(c.content) AS downloaded FROM books b
       LEFT JOIN chapters c ON c.book_id = b.id AND c.active = 1
       GROUP BY b.id ORDER BY b.updated_at DESC`,
@@ -185,12 +191,20 @@ export class Store {
     title: string,
     links: ChapterLink[],
     refresh: boolean,
+    author?: string,
   ): void {
     this.transaction(() => {
       const task = this.getTask(taskId);
       this.db
-        .prepare("UPDATE books SET title = ?, updated_at = ? WHERE id = ?")
-        .run(title, new Date().toISOString(), task.bookId);
+        .prepare(
+          "UPDATE books SET title = ?, author = COALESCE(author, ?), updated_at = ? WHERE id = ?",
+        )
+        .run(
+          title,
+          author?.trim() || null,
+          new Date().toISOString(),
+          task.bookId,
+        );
       this.db
         .prepare("UPDATE chapters SET active = 0 WHERE book_id = ?")
         .run(task.bookId);
@@ -635,12 +649,9 @@ export class Store {
     }
   }
 
-  createExport(
-    bookId: string,
-    format: "txt" | "json",
-    filename: string,
-  ): ExportRecord {
-    this.getBook(bookId);
+  createExport(bookId: string, format: "txt" | "json"): ExportRecord {
+    const book = this.getBook(bookId);
+    const filename = bookDownloadFilename(book, format);
     const id = randomUUID();
     this.db
       .prepare(
@@ -675,11 +686,22 @@ export class Store {
     const row = this.db
       .prepare(
         `SELECT e.id, e.book_id AS bookId, b.title, e.format, e.status, e.missing,
-      e.filename, e.error, e.created_at AS createdAt FROM exports e JOIN books b ON b.id = e.book_id WHERE e.id = ?`,
+      b.author, e.error, e.created_at AS createdAt FROM exports e JOIN books b ON b.id = e.book_id WHERE e.id = ?`,
       )
       .get(id);
     if (!row) throw new NotFoundError("导出记录不存在");
-    return row as unknown as ExportRecord;
+    const { author, ...record } = row as unknown as Omit<
+      ExportRecord,
+      "filename"
+    > &
+      Pick<Book, "author">;
+    return {
+      ...record,
+      filename: bookDownloadFilename(
+        { title: record.title, author },
+        record.format,
+      ),
+    };
   }
 
   exports(): ExportRecord[] {

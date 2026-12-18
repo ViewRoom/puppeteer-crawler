@@ -1,20 +1,32 @@
 import { mkdir, writeFile, rename, unlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
-import { Store } from "../infrastructure/storage/store.js";
+import type { Book } from "../domain/models.js";
+import type { Store } from "../infrastructure/storage/store.js";
 
-export function safeFilename(title: string): string {
+export function safeFilename(title: string, maxBytes = 160): string {
   const name = title
+    .toWellFormed()
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_")
     .replace(/^[.\s]+|[.\s]+$/g, "");
   let result = "";
   for (const character of (name || "untitled").normalize("NFC")) {
-    if (Buffer.byteLength(result + character) > 160) break;
+    if (Buffer.byteLength(result + character) > maxBytes) break;
     result += character;
   }
+  result = result.replace(/[.\s]+$/g, "") || "untitled";
   return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(result)
     ? `_${result}`
     : result;
+}
+
+export function bookDownloadFilename(
+  book: Pick<Book, "title" | "author">,
+  format: "txt" | "json",
+): string {
+  const author = safeFilename(book.author || "未知作者", 80);
+  const title = safeFilename(book.title, 159 - Buffer.byteLength(author));
+  return `${title}-${author}.${format}`;
 }
 
 export async function exportBook(
